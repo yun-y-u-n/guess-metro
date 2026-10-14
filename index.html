@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>猜铁 - 猜猜隐藏地铁站</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        * {
+            font-family: 'Inter', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+        }
+        /* 翻转动画 复刻原版Wordle效果 */
+        @keyframes flipIn {
+            0% { transform: rotateX(0); background: #fff; border-color: #cbd5e1; }
+            45% { transform: rotateX(90deg); background: #fff; border-color: #cbd5e1; }
+            55% { transform: rotateX(90deg); }
+            100% { transform: rotateX(0); }
+        }
+        .flip-cell {
+            animation: flipIn 0.6s ease forwards;
+        }
+        /* 平滑过渡 */
+        .cell {
+            transition: all 0.3s ease;
+        }
+        /* 禁止选中 */
+        .no-select {
+            -webkit-user-select: none;
+            -moz-user-select: none;
+            -ms-user-select: none;
+            user-select: none;
+        }
+        /* 城市卡片悬停效果 */
+        .city-card {
+            transition: all 0.3s ease;
+        }
+        .city-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+        }
+        /* 猜测表格：14 列布局，加宽站名与线路 */
+        .guess-grid {
+            display: grid;
+            grid-template-columns: repeat(14, minmax(0, 1fr));
+            gap: 0.5rem;
+        }
+    </style>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        correct: '#15803d',
+                        partial: '#ca8a04',
+                        wrong: '#94a3b8',
+                        primary: '#2563eb',
+                        text: '#0f172a',
+                        light: '#f8fafc'
+                    },
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-light text-text min-h-screen flex flex-col no-select">
+    <!-- 帮助按钮（右上角） -->
+    <button id="help-btn" onclick="openHelp()" title="游戏说明"
+        class="fixed top-4 right-4 z-40 w-10 h-10 rounded-full bg-white border border-gray-300 shadow-md text-gray-600 hover:text-primary hover:border-primary text-xl font-bold transition-all flex items-center justify-center">
+        ?
+    </button>
+
+    <!-- 城市选择界面 初始显示 -->
+    <div id="city-select-screen" class="min-h-screen flex flex-col items-center justify-center px-4 py-12">
+        <div class="max-w-5xl w-full">
+            <div class="text-center mb-12">
+                <h1 class="text-4xl md:text-5xl font-bold mb-4">猜糖</h1>
+                <p class="text-xl text-gray-600">选择城市，开始挑战</p>
+            </div>
+            
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div class="city-card bg-white rounded-2xl p-8 border border-gray-200 cursor-pointer" onclick="selectCity('beijing')">
+                    <div class="text-5xl mb-4 bg-white"><img src="https://i.ibb.co/ycQJBJnb/bj.jpg" alt="bj" border="0" width="60" height="60"></div>
+                    <h2 class="text-2xl font-bold mb-2">北京</h2>
+                    <p class="text-gray-600 mb-4">Beijing Subway</p>
+                    <div class="flex items-center text-sm text-gray-500">
+                        <span class="mr-4">🚇 28条线路</span>
+                        <span>🚏 424个车站</span>
+                    </div>
+                </div>
+                <div class="city-card bg-white rounded-2xl p-8 border border-gray-200 cursor-pointer" onclick="selectCity('shanghai')">
+                    <div class="text-5xl mb-4 bg-white"><img src="https://i.ibb.co/JJQMGYV/sh.jpg" alt="sh" border="0" width="60" height="60"></div>
+                    <h2 class="text-2xl font-bold mb-2">上海</h2>
+                    <p class="text-gray-600 mb-4">Shanghai Metro</p>
+                    <div class="flex items-center text-sm text-gray-500">
+                        <span class="mr-4">🚇 22条线路</span>
+                        <span>🚏 423个车站</span>
+                    </div>
+                </div>
+                <div class="city-card bg-white rounded-2xl p-8 border border-gray-200 cursor-pointer" onclick="selectCity('guangzhou')">
+                    <div class="text-5xl mb-4 bg-white"><img src="https://i.ibb.co/JRwLHZ3w/gz.jpg" alt="gz" border="0" width="60" height="60"></div>
+                    <h2 class="text-2xl font-bold mb-2">广州</h2>
+                    <p class="text-gray-600 mb-4">Guangzhou Metro</p>
+                    <div class="flex items-center text-sm text-gray-500">
+                        <span class="mr-4">🚇 26条线路</span>
+                        <span>🚏 408个车站</span>
+                    </div>
+                </div>
+                <div class="city-card bg-white rounded-2xl p-8 border border-gray-200 cursor-pointer" onclick="selectCity('shenzhen')">
+                    <div class="text-5xl mb-4 bg-white"><img src="https://i.ibb.co/PZ30C1Gc/sz.jpg" alt="sz" border="0" width="60" height="60"></div>
+                    <h2 class="text-2xl font-bold mb-2">深圳</h2>
+                    <p class="text-gray-600 mb-4">Shenzhen Metro</p>
+                    <div class="flex items-center text-sm text-gray-500">
+                        <span class="mr-4">🚇 17条线路</span>
+                        <span>🚏 362个车站</span>
+                    </div>
+                </div>
+                <div class="city-card bg-white rounded-2xl p-8 border border-gray-200 cursor-pointer" onclick="selectCity('tianjin')">
+                    <div class="text-5xl mb-4 bg-white"><img src="https://i.ibb.co/JRytFhgT/tj.png" alt="tj" border="0" width="60" height="60"></div>
+                    <h2 class="text-2xl font-bold mb-2">天津</h2>
+                    <p class="text-gray-600 mb-4">Tianjin Rail Transit</p>
+                    <div class="flex items-center text-sm text-gray-500">
+                        <span class="mr-4">🚇 14条线路</span>
+                        <span>🚏 256个车站</span>
+                    </div>
+                </div>
+                <div class="city-card bg-white rounded-2xl p-8 border border-gray-200 cursor-pointer" onclick="selectCity('qingdao')">
+                    <div class="text-5xl mb-4"><img src="https://i.ibb.co/Xf0f9RrQ/qd.png" alt="qd" border="0" width="60" height="60"></div>
+                    <h2 class="text-2xl font-bold mb-2">青岛</h2>
+                    <p class="text-gray-600 mb-4">Qingdao Metro</p>
+                    <div class="flex items-center text-sm text-gray-500">
+                        <span class="mr-4">🚇 8条线路</span>
+                        <span>🚏 184个车站</span>
+                    </div>
+                </div>
+                <div class="city-card bg-white rounded-2xl p-8 border border-gray-200 cursor-pointer" onclick="selectCity('jinan')">
+                    <div class="text-5xl mb-4"><img src="https://i.ibb.co/jv9ysdDM/jn.png" alt="jn" border="0" width="60" height="60"></div>
+                    <h2 class="text-2xl font-bold mb-2">济南</h2>
+                    <p class="text-gray-600 mb-4">Jinan Rail Transit</p>
+                    <div class="flex items-center text-sm text-gray-500">
+                        <span class="mr-4">🚇 8条线路</span>
+                        <span>🚏 153个车站</span>
+                    </div>
+                </div>
+                <div class="city-card bg-white rounded-2xl p-8 border border-gray-200 cursor-pointer" onclick="selectCity('hongkong')">
+                    <div class="text-5xl mb-4"><img src="https://i.ibb.co/qFsxf1YR/hk.jpg" alt="hk" border="0" width="60" height="60"></div>
+                    <h2 class="text-2xl font-bold mb-2">香港</h2>
+                    <p class="text-gray-600 mb-4">Mass Transit Railway</p>
+                    <div class="flex items-center text-sm text-gray-500">
+                        <span class="mr-4">🚇 10条线路</span>
+                        <span>🚏 97个车站</span>
+                    </div>
+                </div>
+            </div>
+            
+        </div>
+    </div>
+
+    <!-- 游戏主界面 初始隐藏 -->
+    <div id="game-screen" class="min-h-screen flex flex-col hidden">
+        <!-- 顶部导航栏 适配多城市 -->
+        <header class="w-full border-b border-gray-200 py-4 px-4 md:px-6">
+            <div class="max-w-3xl mx-auto flex justify-between items-center">
+                <div class="flex items-center gap-4">
+                    <!-- 返回城市选择按钮 -->
+                    <button onclick="backToCitySelect()" class="text-gray-500 hover:text-primary transition-all">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path>
+                        </svg>
+                    </button>
+                    <div>
+                        <h1 class="text-2xl md:text-3xl font-bold" id="game-title">猜铁北京</h1>
+                        <p class="text-sm text-gray-500" id="level-desc">闯关模式 - 猜出当前关卡隐藏地铁站</p>
+                    </div>
+                </div>
+                <div class="text-right">
+                    <div class="text-lg font-semibold" id="guess-count">0/6</div>
+                    <p class="text-sm text-gray-500" id="level-progress">第 1 关 / 共 15 关</p>
+                </div>
+            </div>
+        </header>
+
+        <!-- 核心游戏区域 -->
+        <main class="flex-1 w-full max-w-3xl mx-auto px-4 py-6 flex flex-col">
+
+            <!-- 猜测结果网格 核心UI -->
+            <div class="w-full mb-8" id="guess-grid">
+                <!-- 表头 -->
+                <div class="guess-grid mb-3 text-sm font-medium text-gray-600 px-1">
+                    <div class="col-span-4 text-left">站点</div>
+                    <div class="col-span-2 text-center">行政区</div>
+                    <div class="col-span-4 text-center">线路</div>
+                    <div class="col-span-1 text-center">距离</div>
+                    <div class="col-span-1 text-center">换乘</div>
+                    <div class="col-span-2 text-center">投用时间</div>
+                </div>
+                <!-- 6次猜测行 动态填充 -->
+                <div id="guess-rows" class="flex flex-col gap-2"></div>
+            </div>
+
+            <!-- 输入区域 -->
+            <div class="mt-auto w-full">
+                <div class="flex gap-2 w-full">
+                    <input 
+                        type="text" 
+                        id="station-input" 
+                        placeholder="输入地铁站名 按回车提交" 
+                        class="flex-1 px-4 py-3 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary text-base"
+                        autocomplete="off"
+                    >
+                    <button 
+                        id="submit-btn" 
+                        onclick="submitGuess()"
+                        class="px-6 py-3 bg-primary text-white font-medium rounded-lg hover:bg-primary/90 transition-all active:scale-95 disabled:bg-gray-300 disabled:cursor-not-allowed disabled:active:scale-100"
+                    >
+                        猜 测
+                    </button>
+                    
+                    <button 
+                        id="giveup-btn" 
+                        onclick="giveUp()"
+                        class="px-4 py-3 bg-red-500 text-white font-medium rounded-lg hover:bg-red-600 transition-all active:scale-95 disabled:bg-gray-300 disabled:cursor-not-allowed disabled:active:scale-100"
+                    >
+                        放弃
+                    </button>
+                </div>
+                <!-- 模式切换入口 -->
+                <div class="flex justify-center gap-4 mt-4 text-sm text-gray-500">
+                    <button onclick="switchMode('challenge')" class="hover:text-primary transition-all" id="mode-challenge">闯关模式</button>
+                    <span>|</span>
+                    <button onclick="switchMode('free')" class="hover:text-primary transition-all" id="mode-free">自由模式</button>
+                    <span>|</span>
+                    <button onclick="switchMode('custom')" class="hover:text-primary transition-all" id="mode-custom">自定义</button>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- 结果弹窗 -->
+    <div id="result-modal" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 hidden">
+        <div class="bg-white rounded-xl p-6 max-w-md w-full mx-4 shadow-2xl">
+            <h2 class="text-2xl font-bold mb-2" id="modal-title">恭喜通关本关🎉</h2>
+            <p class="text-gray-600 mb-4" id="modal-desc">本关隐藏站点：<span class="font-semibold text-correct" id="modal-answer"></span></p>
+            <div class="mb-6" id="modal-stats">
+                <p>你用了 <span class="font-semibold" id="modal-guess-count">0</span> 次猜测</p>
+                <p class="text-sm text-gray-500 mt-1" id="modal-level-progress">当前进度：第 1 关 / 共 15 关</p>
+            </div>
+            <div class="flex gap-3 flex-wrap" id="modal-buttons">
+                <!-- 闯关模式按钮组 -->
+                <button id="modal-next-level" class="flex-1 py-2 bg-primary text-white rounded-lg font-medium hover:bg-primary/90 transition-all">下一关</button>
+                <button id="modal-retry-level" class="flex-1 py-2 bg-amber-600 text-white rounded-lg font-medium hover:bg-amber-700 transition-all hidden">重玩本关</button>
+                <button id="modal-restart-challenge" class="flex-1 py-2 bg-gray-200 rounded-lg font-medium hover:bg-gray-300 transition-all">重新闯关</button>
+                <!-- 自由/自定义模式按钮 -->
+                <button id="modal-retry-free" class="flex-1 py-2 bg-primary text-white rounded-lg font-medium hover:bg-primary/90 transition-all hidden">再来一局</button>
+                <button id="modal-close" class="flex-1 py-2 bg-gray-200 rounded-lg font-medium hover:bg-gray-300 transition-all hidden">关闭</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 说明弹窗 -->
+    <div id="help-modal" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 hidden" onclick="if(event.target===this)closeHelp()">
+        <div class="bg-white rounded-xl p-6 max-w-lg w-full mx-4 shadow-2xl max-h-[80vh] overflow-y-auto">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-2xl font-bold">游戏说明</h2>
+                <button onclick="closeHelp()" class="text-gray-400 hover:text-gray-600 text-3xl leading-none">&times;</button>
+            </div>
+            <div class="space-y-4 text-gray-700 text-sm leading-relaxed">
+                <!--- p class="text-base font-semibold text-text">目标：猜出隐藏的地铁站，每猜一次都会给出提示。</p --->
+
+                <div>
+                    <p class="font-semibold text-text mb-1">说明</p>
+                    <ul class="space-y-1 list-disc list-inside">
+                        <li><b>若无特殊说明，以此为准</b></li>
+                        <li>“目标换乘”与“目标距离”独立计算：分别表示到隐藏站点最少需换乘多少次、最少经过多少个站点。</li>
+                        <li>对于有副站名的车站，输入全名（括号使用半角括号）、主站名、副站名均可识别。</li>
+                        <li>车站数据以官方地铁图为准，所有官方地铁图上的车站均在猜测与距离计算的范围内；对于从未投用的车站，投用时间记为“暂未开通”，比所有时间都晚，所有“暂未开通"视为相等；对于投用后停用的车站，无论是否重新投用，若站名未变，投用时间按第一次投用时间计算；</li>
+                        <li>行政区以高德地图为准；换乘以官方地铁图为准，出站换乘视为同一站，虚拟换乘忽略不计。</li>
+                    </ul>
+                </div>
+
+                <div>
+                    <p class="font-semibold text-text mb-1">特殊说明</p>
+                    <ul class="space-y-1 list-disc list-inside">
+                        <li><b>北京：</b>暂无</li>
+                        <li><b>上海：</b>暂无</li>
+                        <li><b>广州：</b>数据不包括广东城际；𧒽岗站可输入虫雷岗；对于有轨电车与地铁重名的站，原站名表示地铁站，站名前加上“有轨”表示有轨电车站名；对于有轨电车与地铁不同名的换乘站，</li>
+                        <li><b>深圳：</b>暂无</li>
+                        <li><b>天津：</b>数据包含8号线；Z4线“泰达”站视为已开通，与“北塘”站距离视为为1。</li>
+                        <li><b>青岛：</b>数据包含2号线东延线。</li>
+                        <li><b>济南：</b>暂无</li>
+                        <li><b>香港：</b>输入简体或繁体均可；尖沙咀和尖东视为两个车站，距离为0；香港和中环视为1个车站，输入”香港&中环“”香港“”中环“均可；杏花邨站可输入杏花村。</li>
+                    </ul>
+                </div>
+
+                <div>
+                    <p class="font-semibold text-text mb-1">猜测结果各列含义</p>
+                    <ul class="space-y-1 list-disc list-inside">
+                        <li><b>站点</b>：车站名</li>
+                        <li><b>行政区</b>：该站所在行政区</li>
+                        <li><b>线路</b>：经过该站的线路</li>
+                        <li><b>距离</b>：与目标站在线路网中相隔的站数</li>
+                        <li><b>换乘</b>：从该站到目标站至少需要换乘的次数</li>
+                        <li><b>投用时间</b>：车站投用年份，↑ 表示目标更晚投用，↓ 表示目标更早投用</li>
+                    </ul>
+                </div>
+
+                <div>
+                    <p class="font-semibold text-text mb-1">颜色提示</p>
+                    <ul class="space-y-1">
+                        <li class="flex items-center gap-2"><span class="inline-block w-3 h-3 bg-correct rounded-sm"></span> 完全相同</li>
+                        <li class="flex items-center gap-2"><span class="inline-block w-3 h-3 bg-partial rounded-sm"></span> 部分相同</li>
+                        <li class="flex items-center gap-2"><span class="inline-block w-3 h-3 bg-wrong rounded-sm"></span> 完全不同</li>
+                    </ul>
+                </div>
+
+                <div>
+                    <p class="font-semibold text-text mb-1">游戏模式</p>
+                    <ul class="space-y-1 list-disc list-inside">
+                        <li><b>闯关模式</b>：依次猜出该城市全部车站</li>
+                        <li><b>自由模式</b>：随机目标，无限挑战</li>
+                        <li><b>自定义模式</b>：自己指定目标站与猜测次数</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="data.js"></script> 
+    <script src="game.js"></script>
+</body>
+</html>
